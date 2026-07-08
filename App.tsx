@@ -204,6 +204,12 @@ export default function App() {
     if (savedKey) {
       setCustomApiKey(savedKey);
       setSavedApiKey(savedKey);
+    } else {
+      const envKey = process.env.GEMINI_API_KEY || process.env.API_KEY || "";
+      if (envKey) {
+        setCustomApiKey(envKey);
+        setSavedApiKey(envKey);
+      }
     }
   }, []);
 
@@ -268,8 +274,13 @@ export default function App() {
   };
 
   const handleGenerate = useCallback(async () => {
-    if (!customApiKey.trim() || customApiKey !== savedApiKey) {
-      setError("Vui lòng nhập và lưu Gemini API Key trước khi sử dụng.");
+    const activeKey = customApiKey.trim() || savedApiKey.trim();
+    if (!activeKey) {
+      setError("Chưa cấu hình API key Gemini. Vui lòng nhập API Key ở ô phía trên và nhấn 'Lưu lại' để tiếp tục.");
+      return;
+    }
+    if (customApiKey !== savedApiKey) {
+      setError("Bạn đã thay đổi API Key nhưng chưa nhấn 'Lưu lại'. Vui lòng nhấn 'Lưu lại' trước khi sử dụng.");
       return;
     }
 

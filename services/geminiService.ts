@@ -2,12 +2,24 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { PromptGenerationResult, VideoPromptGenerationResult, TextbookPromptGenerationResult, ScriptGenerationResult, ScriptScene, Character } from '../types';
 
 const getAIClient = (customApiKey?: string) => {
-  const key = customApiKey || process.env.API_KEY;
+  const key = customApiKey || process.env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || process.env.API_KEY;
   if (!key) {
-    throw new Error("Không tìm thấy API Key. Vui lòng nhập API Key của bạn.");
+    throw new Error("Chưa cấu hình API key Gemini. Vui lòng cấu hình VITE_GEMINI_API_KEY hoặc GEMINI_API_KEY trong file .env hoặc nhập ở ô phía trên.");
   }
   return new GoogleGenAI({ apiKey: key });
 };
+
+function handleGeminiError(error: any): never {
+  console.error("Lỗi Gemini:", error);
+  const errMsg = error?.message || String(error);
+  if (errMsg.includes("403") || errMsg.toLowerCase().includes("permission_denied") || errMsg.toLowerCase().includes("permission denied")) {
+    throw new Error("API key chưa có quyền truy cập model này hoặc chưa cấu hình đúng. Vui lòng kiểm tra API key trong Google AI Studio.");
+  }
+  if (errMsg.toLowerCase().includes("api key not found") || errMsg.toLowerCase().includes("invalid api key")) {
+    throw new Error("Chưa cấu hình API key Gemini hoặc API Key không hợp lệ. Vui lòng kiểm tra lại.");
+  }
+  throw error;
+}
 
 // Common Safety Settings to prevent aggressive blocking
 const safetySettings = [
@@ -152,7 +164,7 @@ const textbookResponseSchema = {
         properties: {
           sceneNumber: { type: Type.INTEGER, description: "Số thứ tự của phân cảnh." },
           description: { type: Type.STRING, description: "Mô tả ngắn gọn về những gì xảy ra trong phân cảnh video này." },
-          video_prompt_en: { type: Type.STRING, description: "Một câu lệnh video duy nhất, chi tiết, BẰNG TIẾNG ANH, được tối ưu hóa cho các mô hình text-to-video. Nếu có lời thoại Tiếng Việt trong sách, câu lệnh phải bao gồm nguyên văn lời thoại đó và giọng nói nhất quán của nhân vật, đồng thời chỉ thị rõ cho AI không hiển thị văn bản hoặc phụ đề trong video." }
+          video_prompt_en: { type: Type.STRING, description: "Một câu lệnh video duy nhất, chi tiết, BẰNG TING ANH, được tối ưu hóa cho các mô hình text-to-video. Nếu có lời thoại Tiếng Việt trong sách, câu lệnh phải bao gồm nguyên văn lời thoại đó và giọng nói nhất quán của nhân vật, đồng thời chỉ thị rõ cho AI không hiển thị văn bản hoặc phụ đề trong video." }
         },
         required: ["sceneNumber", "description", "video_prompt_en"],
       }
@@ -161,12 +173,11 @@ const textbookResponseSchema = {
   required: ["characters", "scenes"],
 };
 
-
 // --- UTILITY FUNCTION FOR API CALL ---
 async function callGeminiApi<T>(ai: GoogleGenAI, prompt: string, schema: object): Promise<T> {
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -188,12 +199,11 @@ async function callGeminiApi<T>(ai: GoogleGenAI, prompt: string, schema: object)
     const parsedJson = JSON.parse(cleanedJsonText);
     return parsedJson as T;
 
-  } catch (error) {
-    console.error("Lỗi khi gọi Gemini API:", error);
+  } catch (error: any) {
     if (error instanceof Error && error.message.includes('JSON')) {
         throw new Error("API đã trả về một định dạng không hợp lệ. Vui lòng thử thay đổi kịch bản một chút.");
     }
-    throw error;
+    handleGeminiError(error);
   }
 }
 
@@ -479,7 +489,7 @@ export async function generateVideoPromptsFromImage(
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash",
       contents: { parts: [imagePart, { text: fullPrompt }] },
       config: {
         responseMimeType: "application/json",
@@ -501,12 +511,11 @@ export async function generateVideoPromptsFromImage(
     const parsedJson = JSON.parse(cleanedJsonText);
     return parsedJson as VideoPromptGenerationResult;
 
-  } catch (error) {
-    console.error("Lỗi khi gọi Gemini API (Image-to-Video):", error);
+  } catch (error: any) {
      if (error instanceof Error && error.message.includes('JSON')) {
         throw new Error("API đã trả về một định dạng không hợp lệ. Vui lòng thử thay đổi yêu cầu hoặc hình ảnh.");
     }
-    throw error;
+    handleGeminiError(error);
   }
 }
 
@@ -585,7 +594,7 @@ export async function generateVideoPromptsFromTextbook(
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash",
       contents: { parts: [imagePart, { text: fullPrompt }] },
       config: {
         responseMimeType: "application/json",
@@ -607,12 +616,11 @@ export async function generateVideoPromptsFromTextbook(
     const parsedJson = JSON.parse(cleanedJsonText);
     return parsedJson as TextbookPromptGenerationResult;
 
-  } catch (error) {
-    console.error("Lỗi khi gọi Gemini API (Textbook-to-Video):", error);
+  } catch (error: any) {
      if (error instanceof Error && error.message.includes('JSON')) {
         throw new Error("API đã trả về một định dạng không hợp lệ. Vui lòng thử thay đổi hình ảnh.");
     }
-    throw error;
+    handleGeminiError(error);
   }
 }
 
@@ -668,7 +676,7 @@ export async function generateScriptFromImage(
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash",
       contents: { parts: [imagePart, { text: fullPrompt }] },
       config: {
         responseMimeType: "application/json",
@@ -690,11 +698,10 @@ export async function generateScriptFromImage(
     const parsedJson = JSON.parse(cleanedJsonText);
     return parsedJson as ScriptGenerationResult;
 
-  } catch (error) {
-    console.error("Lỗi khi gọi Gemini API (Image-to-Script):", error);
+  } catch (error: any) {
      if (error instanceof Error && error.message.includes('JSON')) {
         throw new Error("API đã trả về một định dạng không hợp lệ. Vui lòng thử thay đổi hình ảnh.");
     }
-    throw error;
+    handleGeminiError(error);
   }
 }
